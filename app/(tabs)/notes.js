@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -6,8 +6,10 @@ import {
   ScrollView,
   TextInput,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Plus,
   Search,
@@ -21,72 +23,25 @@ import {
   Palette,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  getNotesByUser,
+  createNote,
+  updateNote,
+  deleteNote,
+} from "../../lib/database";
 
 const NotesScreen = () => {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All");
   const [editingNote, setEditingNote] = useState(null);
+  const [newNoteTitle, setNewNoteTitle] = useState("");
   const [newNoteContent, setNewNoteContent] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState([]);
-  // Mock notes data
-  const notesData = [
-    {
-      id: 1,
-      title: "Algebra Basics",
-      content:
-        "Variables are symbols that represent unknown quantities. In the equation 2x + 5 = 13, x is the variable...",
-      subject: "Mathematics",
-      icon: Calculator,
-      color: "bg-blue-500",
-      date: "2024-01-15",
-      tags: ["algebra", "equations", "variables"],
-    },
-    {
-      id: 2,
-      title: "JavaScript Variables",
-      content:
-        "JavaScript has three ways to declare variables: var, let, and const. Use const by default, let when you need to reassign...",
-      subject: "Programming",
-      icon: Code,
-      color: "bg-purple-500",
-      date: "2024-01-14",
-      tags: ["javascript", "variables", "programming"],
-    },
-    {
-      id: 3,
-      title: "Cell Structure",
-      content:
-        "Cells are the basic building blocks of life. All cells have a cell membrane, cytoplasm, and genetic material...",
-      subject: "Science",
-      icon: FlaskConical,
-      color: "bg-green-500",
-      date: "2024-01-13",
-      tags: ["biology", "cells", "science"],
-    },
-    {
-      id: 4,
-      title: "English Grammar Rules",
-      content:
-        "Subject-verb agreement: The subject and verb must agree in number. Singular subjects take singular verbs...",
-      subject: "English",
-      icon: BookOpen,
-      color: "bg-red-500",
-      date: "2024-01-12",
-      tags: ["english", "grammar", "writing"],
-    },
-    {
-      id: 5,
-      title: "Geography: African Continent",
-      content:
-        "Africa is the second-largest continent. It has 54 countries and diverse ecosystems from deserts to rainforests...",
-      subject: "Geography",
-      icon: Globe,
-      color: "bg-yellow-500",
-      date: "2024-01-11",
-      tags: ["geography", "africa", "continents"],
-    },
-  ];
+  const [newNoteTags, setNewNoteTags] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [userId, setUserId] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState("All");
 
   const subjects = [
     "All",
@@ -98,7 +53,69 @@ const NotesScreen = () => {
     "Arts",
   ];
 
-  const filteredNotes = notesData.filter((note) => {
+  useEffect(() => {
+    loadNotes();
+  }, []);
+
+  const loadNotes = async () => {
+    try {
+      // Get user ID from storage
+      const storedUserId = await AsyncStorage.getItem("user_id");
+      if (!storedUserId) {
+        router.replace("/index");
+        return;
+      }
+      setUserId(parseInt(storedUserId));
+
+      // Load notes from database
+      const notesData = await getNotesByUser(parseInt(storedUserId));
+      setNotes(notesData);
+    } catch (error) {
+      console.error("Error loading notes:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const getIconComponent = (subject) => {
+    switch (subject) {
+      case "Mathematics":
+        return Calculator;
+      case "Programming":
+        return Code;
+      case "Science":
+        return FlaskConical;
+      case "English":
+        return BookOpen;
+      case "Geography":
+        return Globe;
+      case "Arts":
+        return Palette;
+      default:
+        return BookOpen;
+    }
+  };
+
+  const getColorClass = (subject) => {
+    switch (subject) {
+      case "Mathematics":
+        return "bg-blue-500";
+      case "Programming":
+        return "bg-purple-500";
+      case "Science":
+        return "bg-green-500";
+      case "English":
+        return "bg-red-500";
+      case "Geography":
+        return "bg-yellow-500";
+      case "Arts":
+        return "bg-pink-500";
+      default:
+        return "bg-gray-500";
+    }
+  };
+
+  const filteredNotes = notes.filter((note) => {
     const matchesSearch =
       note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       note.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -112,32 +129,74 @@ const NotesScreen = () => {
 
   const handleAddNote = () => {
     setEditingNote("new");
+    setNewNoteTitle("");
     setNewNoteContent("");
+    setNewNoteTags([]);
   };
 
   const handleEditNote = (note) => {
     setEditingNote(note.id);
+    setNewNoteTitle(note.title);
     setNewNoteContent(note.content);
+    setNewNoteTags(note.tags || []);
   };
 
-  const handleSaveNote = () => {
-    if (newNoteContent.trim()) {
-      // Save note logic here
-      Alert.alert("Success", "Note saved successfully!");
+  const handleSaveNote = async () => {
+    if (!newNoteTitle.trim() || !newNoteContent.trim()) {
+      Alert.alert("Error", "Please fill in both title and content");
+      return;
+    }
+
+    try {
+      if (editingNote === "new") {
+        // Create new note
+        await createNote({
+          userId: userId,
+          subjectId: 1, // Default subject ID
+          topicId: 1, // Default topic ID
+          lessonId: 1, // Default lesson ID
+          title: newNoteTitle.trim(),
+          content: newNoteContent.trim(),
+          tags: newNoteTags,
+        });
+        Alert.alert("Success", "Note created successfully!");
+      } else {
+        // Update existing note
+        await updateNote(editingNote, {
+          title: newNoteTitle.trim(),
+          content: newNoteContent.trim(),
+          tags: newNoteTags,
+        });
+        Alert.alert("Success", "Note updated successfully!");
+      }
+
+      // Reload notes
+      await loadNotes();
       setEditingNote(null);
+      setNewNoteTitle("");
       setNewNoteContent("");
+      setNewNoteTags([]);
+    } catch (error) {
+      console.error("Error saving note:", error);
+      Alert.alert("Error", "Failed to save note. Please try again.");
     }
   };
 
-  const handleDeleteNote = (noteId) => {
+  const handleDeleteNote = async (noteId) => {
     Alert.alert("Delete Note", "Are you sure you want to delete this note?", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => {
-          // Delete note logic here
-          Alert.alert("Success", "Note deleted successfully!");
+        onPress: async () => {
+          try {
+            await deleteNote(noteId);
+            Alert.alert("Success", "Note deleted successfully!");
+            await loadNotes();
+          } catch (error) {
+            console.error("Error deleting note:", error);
+            Alert.alert("Error", "Failed to delete note. Please try again.");
+          }
         },
       },
     ]);
@@ -152,55 +211,65 @@ const NotesScreen = () => {
     });
   };
 
-  const NoteCard = ({ note }) => (
-    <TouchableOpacity className="bg-white rounded-xl shadow-sm p-4 mb-3">
-      <View className="flex-row items-start mb-3">
-        <View
-          className={`${note.color} w-10 h-10 rounded-lg items-center justify-center mr-3`}
-        >
-          <note.icon size={20} color="white" />
-        </View>
-        <View className="flex-1">
-          <View className="flex-row justify-between items-start">
-            <View className="flex-1">
-              <Text className="text-lg font-semibold text-primary-900">
-                {note.title}
-              </Text>
-              <Text className="text-sm text-secondary mt-1">
-                {note.subject}
-              </Text>
-            </View>
-            <View className="flex-row gap-x-2">
-              <TouchableOpacity onPress={() => handleEditNote(note)}>
-                <Edit size={18} color="#64748b" />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => handleDeleteNote(note.id)}>
-                <Trash2 size={18} color="#ef4444" />
-              </TouchableOpacity>
+  const NoteCard = ({ note }) => {
+    const IconComponent = getIconComponent(note.subject);
+    const colorClass = getColorClass(note.subject);
+
+    return (
+      <TouchableOpacity className="bg-white rounded-xl shadow-sm p-4 mb-3">
+        <View className="flex-row items-start mb-3">
+          <View
+            className={`${colorClass} w-10 h-10 rounded-lg items-center justify-center mr-3`}
+          >
+            <IconComponent size={20} color="white" />
+          </View>
+          <View className="flex-1">
+            <View className="flex-row justify-between items-start">
+              <View className="flex-1">
+                <Text className="text-lg font-semibold text-primary-900">
+                  {note.title}
+                </Text>
+                <Text className="text-sm text-secondary mt-1">
+                  {note.subject}
+                </Text>
+              </View>
+              <View className="flex-row gap-x-2">
+                <TouchableOpacity onPress={() => handleEditNote(note)}>
+                  <Edit size={18} color="#64748b" />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => handleDeleteNote(note.id)}>
+                  <Trash2 size={18} color="#ef4444" />
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </View>
-      </View>
 
-      <Text className="text-primary-900 mb-3 leading-relaxed" numberOfLines={3}>
-        {note.content}
-      </Text>
+        <Text
+          className="text-primary-900 mb-3 leading-relaxed"
+          numberOfLines={3}
+        >
+          {note.content}
+        </Text>
 
-      <View className="flex-row justify-between items-center">
-        <View className="flex-row flex-wrap">
-          {note.tags.slice(0, 3).map((tag, index) => (
-            <Text
-              key={index}
-              className="text-xs bg-gray-100 px-2 py-1 rounded text-gray-600 mr-1 mb-1"
-            >
-              #{tag}
-            </Text>
-          ))}
+        <View className="flex-row justify-between items-center">
+          <View className="flex-row flex-wrap">
+            {(note.tags || []).slice(0, 3).map((tag, index) => (
+              <Text
+                key={index}
+                className="text-xs bg-gray-100 px-2 py-1 rounded text-gray-600 mr-1 mb-1"
+              >
+                #{tag}
+              </Text>
+            ))}
+          </View>
+          <Text className="text-xs text-secondary">
+            {formatDate(note.created_at)}
+          </Text>
         </View>
-        <Text className="text-xs text-secondary">{formatDate(note.date)}</Text>
-      </View>
-    </TouchableOpacity>
-  );
+      </TouchableOpacity>
+    );
+  };
 
   if (editingNote) {
     return (
@@ -226,12 +295,9 @@ const NotesScreen = () => {
           <View className="bg-white rounded-xl p-4">
             <TextInput
               placeholder="Note title..."
+              value={newNoteTitle}
+              onChangeText={setNewNoteTitle}
               className="text-lg font-semibold text-primary-900 mb-4 border-b border-gray-200 pb-2"
-              defaultValue={
-                editingNote === "new"
-                  ? ""
-                  : notesData.find((n) => n.id === editingNote)?.title
-              }
             />
 
             <TextInput
@@ -290,7 +356,7 @@ const NotesScreen = () => {
         </View>
 
         {/* Search Bar */}
-         <View className="flex flex-row items-center bg-white p-2 rounded-xl text-primary-900 border border-gray-200 mb-6">
+        <View className="flex flex-row items-center bg-white p-2 rounded-xl text-primary-900 border border-gray-200 mb-6">
           <Search size={20} color="#64748b" className="absolute left-3 top-3" />
           <TextInput
             placeholder="Search subjects..."
@@ -302,41 +368,47 @@ const NotesScreen = () => {
 
         {/* Subject Filter */}
         <View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="mb-4"
-        >
-          <View className="flex-row gap-x-2 items-start justify-center">
-            {subjects.map((subject) => (
-              <TouchableOpacity
-                key={subject}
-                onPress={() => setSelectedSubject(subject)}
-                className={`px-4 py-2 rounded-full ${
-                  selectedSubject === subject
-                    ? "bg-primary-600"
-                    : "bg-white border border-gray-200"
-                }`}
-              >
-                <Text
-                  className={`text-sm font-medium ${
-                    selectedCategory === subject
-                      ? "text-white"
-                      : "text-primary-900"
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="mb-4"
+          >
+            <View className="flex-row gap-x-2 items-start justify-center">
+              {subjects.map((subject) => (
+                <TouchableOpacity
+                  key={subject}
+                  onPress={() => setSelectedSubject(subject)}
+                  className={`px-4 py-2 rounded-full ${
+                    selectedSubject === subject
+                      ? "bg-primary-600"
+                      : "bg-white border border-gray-200"
                   }`}
                 >
-                  {subject}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
-
+                  <Text
+                    className={`text-sm font-medium ${
+                      selectedCategory === subject
+                        ? "text-white"
+                        : "text-primary-900"
+                    }`}
+                  >
+                    {subject}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
         </View>
 
         {/* Notes List */}
         <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-          {filteredNotes.length > 0 ? (
+          {isLoading ? (
+            <View className="flex-1 items-center justify-center py-12">
+              <ActivityIndicator size="large" color="#3b82f6" />
+              <Text className="text-lg font-medium text-primary-900 mt-4">
+                Loading notes...
+              </Text>
+            </View>
+          ) : filteredNotes.length > 0 ? (
             filteredNotes.map((note) => <NoteCard key={note.id} note={note} />)
           ) : (
             <View className="flex-1 items-center justify-center py-12">

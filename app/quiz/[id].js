@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, TouchableOpacity, ScrollView, Alert } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ArrowLeft,
   Clock,
@@ -10,6 +11,7 @@ import {
   Trophy,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { getQuizById, getQuizQuestions, saveQuizResult } from '../../lib/database';
 
 const QuizScreen = () => {
   const router = useRouter();
@@ -22,114 +24,47 @@ const QuizScreen = () => {
   const [timeRemaining, setTimeRemaining] = useState(300); // 5 minutes
   const [quizCompleted, setQuizCompleted] = useState(false);
   const [userAnswers, setUserAnswers] = useState([]);
+  const [quiz, setQuiz] = useState(null);
+  const [questions, setQuestions] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [userId, setUserId] = useState(null);
 
-  // Mock quiz data
-  const quizzesData = {
-    "algebra-basics": {
-      title: "Algebra Basics",
-      subject: "Mathematics",
-      timeLimit: 300, // 5 minutes
-      questions: [
-        {
-          id: 1,
-          question: "What is the value of x in the equation: 2x + 5 = 13?",
-          options: ["x = 3", "x = 4", "x = 5", "x = 6"],
-          correctAnswer: 1,
-          explanation: "2x + 5 = 13\\n2x = 13 - 5\\n2x = 8\\nx = 4",
-        },
-        {
-          id: 2,
-          question: "Which of the following is a variable?",
-          options: ["5", "x", "2 + 3", "10"],
-          correctAnswer: 1,
-          explanation:
-            "A variable is a symbol that represents an unknown quantity. In this case, x is a variable.",
-        },
-        {
-          id: 3,
-          question: "Solve for y: 3y - 7 = 14",
-          options: ["y = 5", "y = 6", "y = 7", "y = 8"],
-          correctAnswer: 2,
-          explanation: "3y - 7 = 14\\n3y = 14 + 7\\n3y = 21\\ny = 7",
-        },
-        {
-          id: 4,
-          question: "What is the coefficient in the term 5x?",
-          options: ["x", "5", "5x", "0"],
-          correctAnswer: 1,
-          explanation:
-            "The coefficient is the numerical factor in a term. In 5x, the coefficient is 5.",
-        },
-        {
-          id: 5,
-          question:
-            'Which equation represents "a number increased by 8 is 20"?',
-          options: ["x - 8 = 20", "x + 8 = 20", "8x = 20", "x/8 = 20"],
-          correctAnswer: 1,
-          explanation:
-            '"A number increased by 8" means x + 8, and "is 20" means equals 20. So the equation is x + 8 = 20.',
-        },
-      ],
-    },
-    "javascript-fundamentals": {
-      title: "JavaScript Fundamentals",
-      subject: "Programming",
-      timeLimit: 600, // 10 minutes
-      questions: [
-        {
-          id: 1,
-          question:
-            "Which keyword is used to declare a variable in JavaScript?",
-          options: ["var", "variable", "declare", "dim"],
-          correctAnswer: 0,
-          explanation:
-            "In JavaScript, you can declare variables using var, let, or const keywords.",
-        },
-        {
-          id: 2,
-          question:
-            'What is the correct way to write "Hello World" in JavaScript?',
-          options: [
-            'echo "Hello World"',
-            'console.log("Hello World")',
-            'print("Hello World")',
-            'document.write("Hello World")',
-          ],
-          correctAnswer: 1,
-          explanation:
-            "console.log() is the standard way to output text to the console in JavaScript.",
-        },
-        {
-          id: 3,
-          question: "Which of the following is NOT a JavaScript data type?",
-          options: ["String", "Boolean", "Float", "Number"],
-          correctAnswer: 2,
-          explanation:
-            "JavaScript has String, Boolean, Number, Undefined, Null, Symbol, and BigInt as data types. Float is not a separate data type; numbers can be integers or floating-point.",
-        },
-        {
-          id: 4,
-          question: "What will be the output of: typeof null?",
-          options: ["null", "undefined", "object", "number"],
-          correctAnswer: 2,
-          explanation:
-            'In JavaScript, typeof null returns "object". This is a known bug in JavaScript that has been maintained for backward compatibility.',
-        },
-        {
-          id: 5,
-          question:
-            "Which method is used to add an element to the end of an array?",
-          options: ["append()", "push()", "add()", "insert()"],
-          correctAnswer: 1,
-          explanation:
-            "The push() method is used to add one or more elements to the end of an array in JavaScript.",
-        },
-      ],
-    },
+  useEffect(() => {
+    loadQuizData();
+  }, [id]);
+
+  const loadQuizData = async () => {
+    try {
+      // Get user ID from storage
+      const storedUserId = await AsyncStorage.getItem('user_id');
+      if (!storedUserId) {
+        router.replace('/index');
+        return;
+      }
+      setUserId(parseInt(storedUserId));
+
+      const quizId = parseInt(id);
+      
+      // Load quiz data
+      const quizData = await getQuizById(quizId);
+      setQuiz(quizData);
+
+      // Load questions
+      const questionsData = await getQuizQuestions(quizId);
+      setQuestions(questionsData);
+
+      // Set time limit
+      if (quizData && quizData.time_limit) {
+        setTimeRemaining(quizData.time_limit);
+      }
+    } catch (error) {
+      console.error('Error loading quiz data:', error);
+      Alert.alert('Error', 'Failed to load quiz. Please try again.');
+      router.back();
+    } finally {
+      setIsLoading(false);
+    }
   };
-
-  const quiz = quizzesData[id] || quizzesData["algebra-basics"];
-  const currentQuestionData = quiz.questions[currentQuestion];
 
   // Timer effect
   useEffect(() => {
@@ -181,7 +116,23 @@ const QuizScreen = () => {
     }
   };
 
-  const handleQuizComplete = () => {
+  const handleQuizComplete = async () => {
+    try {
+      // Save quiz result to database
+      if (userId && quiz) {
+        const percentage = questions.length > 0 ? (score / questions.length) * 100 : 0;
+        await saveQuizResult({
+          userId: userId,
+          quizId: parseInt(id),
+          score: score,
+          totalQuestions: questions.length,
+          percentage: percentage,
+          answers: userAnswers
+        });
+      }
+    } catch (error) {
+      console.error('Error saving quiz result:', error);
+    }
     setQuizCompleted(true);
   };
 
@@ -190,7 +141,7 @@ const QuizScreen = () => {
     setSelectedAnswer(null);
     setIsAnswered(false);
     setScore(0);
-    setTimeRemaining(quiz.timeLimit);
+    setTimeRemaining(quiz ? quiz.time_limit : 300);
     setQuizCompleted(false);
     setUserAnswers([]);
   };
@@ -202,14 +153,47 @@ const QuizScreen = () => {
   };
 
   const getScoreColor = () => {
-    const percentage = (score / quiz.questions.length) * 100;
+    const percentage = questions.length > 0 ? (score / questions.length) * 100 : 0;
     if (percentage >= 80) return "text-green-600";
     if (percentage >= 60) return "text-yellow-600";
     return "text-red-600";
   };
 
+  if (isLoading) {
+    return (
+      <SafeAreaView className="flex-1 bg-background-secondary">
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#3b82f6" />
+          <Text className="text-lg font-medium text-primary-900 mt-4">
+            Loading quiz...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!quiz || questions.length === 0) {
+    return (
+      <SafeAreaView className="flex-1 bg-background-secondary">
+        <View className="flex-1 items-center justify-center px-4">
+          <Text className="text-lg font-medium text-primary-900 text-center">
+            Quiz not found
+          </Text>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            className="bg-primary-600 px-6 py-3 rounded-lg mt-4"
+          >
+            <Text className="text-white font-medium">Go Back</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const currentQuestionData = questions[currentQuestion];
+
   if (quizCompleted) {
-    const percentage = (score / quiz.questions.length) * 100;
+    const percentage = questions.length > 0 ? (score / questions.length) * 100 : 0;
 
     return (
       <SafeAreaView className="flex-1 bg-background-secondary">
@@ -228,7 +212,7 @@ const QuizScreen = () => {
           <View className="bg-white rounded-xl p-6 mb-6 items-center">
             <Trophy size={64} color="#eab308" />
             <Text className="text-3xl font-bold text-primary-900 mt-4">
-              {score}/{quiz.questions.length}
+              {score}/{questions.length}
             </Text>
             <Text className={`text-xl font-semibold ${getScoreColor()} mt-2`}>
               {percentage.toFixed(0)}%
@@ -247,7 +231,7 @@ const QuizScreen = () => {
             <Text className="text-lg font-semibold text-primary-900 mb-4">
               Question Review
             </Text>
-            {quiz.questions.map((question, index) => {
+            {questions.map((question, index) => {
               const userAnswer = userAnswers.find(
                 (a) => a.questionId === question.id
               );
@@ -283,7 +267,7 @@ const QuizScreen = () => {
                       {!isCorrect && (
                         <Text className="text-sm text-green-600 mt-1">
                           Correct answer:{" "}
-                          {question.options[question.correctAnswer]}
+                          {question.options[question.correct_answer]}
                         </Text>
                       )}
                     </View>
@@ -331,7 +315,7 @@ const QuizScreen = () => {
                 <Text className="text-lg font-semibold text-primary-900">
                   {quiz.title}
                 </Text>
-                <Text className="text-sm text-secondary">{quiz.subject}</Text>
+                <Text className="text-sm text-secondary">Quiz</Text>
               </View>
             </View>
             <View className="flex-row items-center">
@@ -347,7 +331,7 @@ const QuizScreen = () => {
         <View className="bg-white px-4 py-3 border-b border-gray-200">
           <View className="flex-row justify-between items-center mb-2">
             <Text className="text-sm text-secondary">
-              Question {currentQuestion + 1} of {quiz.questions.length}
+              Question {currentQuestion + 1} of {questions.length}
             </Text>
             <Text className="text-sm text-secondary">Score: {score}</Text>
           </View>
@@ -356,7 +340,7 @@ const QuizScreen = () => {
               className="bg-primary-600 h-2 rounded-full"
               style={{
                 width: `${
-                  ((currentQuestion + 1) / quiz.questions.length) * 100
+                  ((currentQuestion + 1) / questions.length) * 100
                 }%`,
               }}
             />

@@ -1,6 +1,7 @@
-import React, { useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView } from "react-native";
+import React, { useState, useEffect } from "react";
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ArrowLeft,
   Clock,
@@ -12,6 +13,12 @@ import {
   Calculator,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { 
+  getSubjectById, 
+  getTopicsBySubject, 
+  getSubjectProgress,
+  getQuizzesBySubject 
+} from '../../lib/database';
 
 const SubjectDetailScreen = () => {
   const router = useRouter();
@@ -19,166 +26,98 @@ const SubjectDetailScreen = () => {
 
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [downloadedContent, setDownloadedContent] = useState([]);
+  const [subject, setSubject] = useState(null);
+  const [topics, setTopics] = useState([]);
+  const [quizzes, setQuizzes] = useState([]);
+  const [userProgress, setUserProgress] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [userId, setUserId] = useState(null);
 
-  // Mock data based on subject ID
-  const subjectsData = {
-    mathematics: {
-      name: "Mathematics",
-      icon: Calculator,
-      color: "bg-blue-500",
-      description:
-        "Master mathematical concepts from basic arithmetic to advanced calculus",
-      level: ["JSS", "SSS"],
-      source: "Khan Academy",
-      totalTopics: 24,
-      completedTopics: 16,
-      estimatedTime: "45 hours",
-    },
-    science: {
-      name: "Science",
-      icon: "🔬",
-      color: "bg-green-500",
-      description: "Explore the wonders of biology, chemistry, and physics",
-      level: ["JSS", "SSS"],
-      source: "OpenStax",
-      totalTopics: 18,
-      completedTopics: 8,
-      estimatedTime: "38 hours",
-    },
-    programming: {
-      name: "Programming",
-      icon: "💻",
-      color: "bg-purple-500",
-      description: "Learn to code with JavaScript, Python, and web development",
-      level: ["SSS"],
-      source: "freeCodeCamp",
-      totalTopics: 32,
-      completedTopics: 10,
-      estimatedTime: "60 hours",
-    },
+  useEffect(() => {
+    loadData();
+  }, [id]);
+
+  const loadData = async () => {
+    try {
+      // Get user ID from storage
+      const storedUserId = await AsyncStorage.getItem('user_id');
+      if (!storedUserId) {
+        router.replace('/index');
+        return;
+      }
+      setUserId(parseInt(storedUserId));
+
+      const subjectId = parseInt(id);
+      
+      // Load subject data
+      const subjectData = await getSubjectById(subjectId);
+      setSubject(subjectData);
+
+      // Load topics
+      const topicsData = await getTopicsBySubject(subjectId);
+      setTopics(topicsData);
+
+      // Load quizzes
+      const quizzesData = await getQuizzesBySubject(subjectId);
+      setQuizzes(quizzesData);
+
+      // Load user progress
+      const progressData = await getSubjectProgress(parseInt(storedUserId), subjectId);
+      setUserProgress(progressData);
+    } catch (error) {
+      console.error('Error loading subject data:', error);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const topicsData = {
-    mathematics: [
-      {
-        id: "algebra",
-        title: "Algebra",
-        description: "Variables, expressions, equations, and functions",
-        icon: "📊",
-        progress: 80,
-        lessons: 8,
-        estimatedTime: "6 hours",
-        type: "video",
-        difficulty: "Intermediate",
-      },
-      {
-        id: "geometry",
-        title: "Geometry",
-        description: "Shapes, angles, area, volume, and proofs",
-        icon: "📐",
-        progress: 60,
-        lessons: 6,
-        estimatedTime: "4 hours",
-        type: "interactive",
-        difficulty: "Intermediate",
-      },
-      {
-        id: "statistics",
-        title: "Statistics & Probability",
-        description: "Data analysis, probability, and statistical inference",
-        icon: "📈",
-        progress: 30,
-        lessons: 5,
-        estimatedTime: "3 hours",
-        type: "mixed",
-        difficulty: "Advanced",
-      },
-      {
-        id: "calculus",
-        title: "Calculus",
-        description: "Limits, derivatives, and integrals",
-        icon: "∫",
-        progress: 0,
-        lessons: 5,
-        estimatedTime: "5 hours",
-        type: "video",
-        difficulty: "Advanced",
-      },
-    ],
-    science: [
-      {
-        id: "biology",
-        title: "Biology",
-        description: "Cell structure, genetics, evolution, and ecology",
-        icon: "🧬",
-        progress: 70,
-        lessons: 6,
-        estimatedTime: "5 hours",
-        type: "mixed",
-        difficulty: "Intermediate",
-      },
-      {
-        id: "chemistry",
-        title: "Chemistry",
-        description: "Atoms, molecules, reactions, and chemical bonds",
-        icon: "⚗️",
-        progress: 45,
-        lessons: 7,
-        estimatedTime: "6 hours",
-        type: "video",
-        difficulty: "Intermediate",
-      },
-      {
-        id: "physics",
-        title: "Physics",
-        description: "Motion, forces, energy, and waves",
-        icon: "⚡",
-        progress: 20,
-        lessons: 5,
-        estimatedTime: "4 hours",
-        type: "interactive",
-        difficulty: "Advanced",
-      },
-    ],
-    programming: [
-      {
-        id: "javascript",
-        title: "JavaScript Fundamentals",
-        description: "Variables, functions, objects, and DOM manipulation",
-        icon: "🟨",
-        progress: 65,
-        lessons: 12,
-        estimatedTime: "8 hours",
-        type: "interactive",
-        difficulty: "Beginner",
-      },
-      {
-        id: "python",
-        title: "Python Programming",
-        description: "Syntax, data structures, and algorithms",
-        icon: "🐍",
-        progress: 40,
-        lessons: 10,
-        estimatedTime: "7 hours",
-        type: "mixed",
-        difficulty: "Beginner",
-      },
-      {
-        id: "web-dev",
-        title: "Web Development",
-        description: "HTML, CSS, and responsive design",
-        icon: "🌐",
-        progress: 85,
-        lessons: 10,
-        estimatedTime: "6 hours",
-        type: "interactive",
-        difficulty: "Beginner",
-      },
-    ],
+  const getTopicProgress = (topicId) => {
+    const topicProgress = userProgress.filter(p => p.topic_id === topicId);
+    const totalLessons = topicProgress.length;
+    const completedLessons = topicProgress.filter(p => p.completed).length;
+    const progressPercentage = totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
+    
+    return {
+      totalLessons,
+      completedLessons,
+      progressPercentage
+    };
   };
 
-  const subject = subjectsData[id] || subjectsData.mathematics;
-  const topics = topicsData[id] || topicsData.mathematics;
+  const getTypeIcon = (type) => {
+    switch (type) {
+      case 'video': return Video;
+      case 'interactive': return FileText;
+      default: return BookOpen;
+    }
+  };
+
+  const getTypeText = (type) => {
+    switch (type) {
+      case 'video': return 'Video';
+      case 'interactive': return 'Interactive';
+      case 'mixed': return 'Mixed';
+      default: return 'Lesson';
+    }
+  };
+
+  const getSubjectStats = () => {
+    const totalTopics = topics.length;
+    const completedTopics = topics.filter(topic => {
+      const progress = getTopicProgress(topic.id);
+      return progress.progressPercentage === 100;
+    }).length;
+    
+    const totalLessons = topics.reduce((sum, topic) => sum + (topic.lessons_count || 0), 0);
+    const completedLessons = userProgress.filter(p => p.completed).length;
+    
+    return {
+      totalTopics,
+      completedTopics,
+      totalLessons,
+      completedLessons
+    };
+  };
 
   const toggleBookmark = () => {
     setIsBookmarked(!isBookmarked);
@@ -192,72 +131,106 @@ const SubjectDetailScreen = () => {
     );
   };
 
-  const TopicCard = ({ topic }) => (
-    <TouchableOpacity
-      onPress={() => router.push(`/subject/${id}/${topic.id}`)}
-      className="bg-white rounded-xl shadow-sm p-4 mb-3"
-    >
-      <View className="flex-row items-start">
-        <View className="w-12 h-12 bg-gray-100 rounded-xl items-center justify-center mr-3">
-          <Text className="text-xl">{topic.icon}</Text>
-        </View>
+  const TopicCard = ({ topic }) => {
+    const progress = getTopicProgress(topic.id);
+    const TypeIcon = getTypeIcon(topic.type);
 
-        <View className="flex-1">
-          <View className="flex-row justify-between items-start">
-            <View className="flex-1">
-              <Text className="text-lg font-semibold text-primary-900">
-                {topic.title}
-              </Text>
-              <Text className="text-sm text-secondary mt-1">
-                {topic.description}
-              </Text>
-              <View className="flex-row items-center mt-2 gap-x-2">
-                <Text className="text-xs bg-gray-100 px-2 py-1 rounded text-gray-600">
-                  {topic.difficulty}
+    return (
+      <TouchableOpacity
+        onPress={() => router.push(`/subject/${subject.id}/${topic.id}`)}
+        className="bg-white rounded-xl shadow-sm p-4 mb-3"
+      >
+        <View className="flex-row items-start">
+          <View className="w-12 h-12 bg-gray-100 rounded-xl items-center justify-center mr-3">
+            <Text className="text-xl">{topic.icon}</Text>
+          </View>
+
+          <View className="flex-1">
+            <View className="flex-row justify-between items-start">
+              <View className="flex-1">
+                <Text className="text-lg font-semibold text-primary-900">
+                  {topic.title}
                 </Text>
-                <Text className="text-xs bg-blue-100 px-2 py-1 rounded text-blue-700">
-                  {topic.type === "video"
-                    ? "Video"
-                    : topic.type === "interactive"
-                    ? "Interactive"
-                    : "Mixed"}
+                <Text className="text-sm text-secondary mt-1">
+                  {topic.description}
                 </Text>
+                <View className="flex-row items-center mt-2 gap-x-2">
+                  <Text className="text-xs bg-gray-100 px-2 py-1 rounded text-gray-600">
+                    {topic.difficulty}
+                  </Text>
+                  <Text className="text-xs bg-blue-100 px-2 py-1 rounded text-blue-700">
+                    {getTypeText(topic.type)}
+                  </Text>
+                </View>
+              </View>
+              <View className="flex-row items-center gap-x-2">
+                <TouchableOpacity onPress={() => toggleDownload(topic.id)}>
+                  <Download
+                    size={20}
+                    color={
+                      downloadedContent.includes(topic.id) ? "#22c55e" : "#64748b"
+                    }
+                  />
+                </TouchableOpacity>
               </View>
             </View>
-            <View className="flex-row items-center gap-x-2">
-              <TouchableOpacity onPress={() => toggleDownload(topic.id)}>
-                <Download
-                  size={20}
-                  color={
-                    downloadedContent.includes(topic.id) ? "#22c55e" : "#64748b"
-                  }
+
+            {/* Progress Section */}
+            <View className="mt-3">
+              <View className="flex-row justify-between items-center mb-1">
+                <View className="flex-row items-center">
+                  <Clock size={14} color="#64748b" />
+                  <Text className="text-xs text-secondary ml-1">
+                    {topic.estimated_time}
+                  </Text>
+                </View>
+                <Text className="text-xs text-secondary">{progress.progressPercentage}%</Text>
+              </View>
+              <View className="w-full bg-gray-200 rounded-full h-2">
+                <View
+                  className="bg-primary-600 h-2 rounded-full"
+                  style={{ width: `${progress.progressPercentage}%` }}
                 />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Progress Section */}
-          <View className="mt-3">
-            <View className="flex-row justify-between items-center mb-1">
-              <View className="flex-row items-center">
-                <Clock size={14} color="#64748b" />
-                <Text className="text-xs text-secondary ml-1">
-                  {topic.estimatedTime}
-                </Text>
               </View>
-              <Text className="text-xs text-secondary">{topic.progress}%</Text>
-            </View>
-            <View className="w-full bg-gray-200 rounded-full h-2">
-              <View
-                className="bg-primary-600 h-2 rounded-full"
-                style={{ width: `${topic.progress}%` }}
-              />
             </View>
           </View>
         </View>
-      </View>
-    </TouchableOpacity>
-  );
+      </TouchableOpacity>
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView className="flex-1 bg-background-secondary">
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#3b82f6" />
+          <Text className="text-lg font-medium text-primary-900 mt-4">
+            Loading subject...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!subject) {
+    return (
+      <SafeAreaView className="flex-1 bg-background-secondary">
+        <View className="flex-1 items-center justify-center px-4">
+          <Text className="text-lg font-medium text-primary-900 text-center">
+            Subject not found
+          </Text>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            className="bg-primary-600 px-6 py-3 rounded-lg mt-4"
+          >
+            <Text className="text-white font-medium">Go Back</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const subjectStats = getSubjectStats();
 
   return (
     <SafeAreaView className="flex-1 bg-background-secondary">
@@ -283,11 +256,7 @@ const SubjectDetailScreen = () => {
           {/* Subject Info */}
           <View className={`${subject.color} rounded-xl p-4 mb-6`}>
             <View className="flex-row items-center">
-              {subject.icon && typeof subject.icon === "function" ? (
-                <subject.icon size={32} color="white" />
-              ) : (
-                <Text className="text-3xl mr-3">{subject.icon}</Text>
-              )}
+              <Text className="text-3xl mr-3">{subject.icon}</Text>
               <View className="flex-1">
                 <Text className="text-white text-lg font-semibold">
                   {subject.name}
@@ -300,13 +269,13 @@ const SubjectDetailScreen = () => {
               <View className="flex-row items-center">
                 <Clock size={16} color="white" />
                 <Text className="text-white/80 text-sm ml-1">
-                  {subject.estimatedTime}
+                  {subjectStats.totalLessons} lessons
                 </Text>
               </View>
               <View className="flex-row items-center">
                 <BookOpen size={16} color="white" />
                 <Text className="text-white/80 text-sm ml-1">
-                  {subject.completedTopics}/{subject.totalTopics} topics
+                  {subjectStats.completedTopics}/{subjectStats.totalTopics} topics
                 </Text>
               </View>
             </View>
@@ -330,23 +299,18 @@ const SubjectDetailScreen = () => {
             </Text>
             <View className="flex-row justify-between items-center mb-2">
               <Text className="text-sm text-secondary">
-                {subject.completedTopics} of {subject.totalTopics} topics
+                {subjectStats.completedLessons} of {subjectStats.totalLessons} lessons
                 completed
               </Text>
               <Text className="text-sm text-secondary">
-                {Math.round(
-                  (subject.completedTopics / subject.totalTopics) * 100
-                )}
-                %
+                {subjectStats.totalLessons > 0 ? Math.round((subjectStats.completedLessons / subjectStats.totalLessons) * 100) : 0}%
               </Text>
             </View>
             <View className="w-full bg-gray-200 rounded-full h-3">
               <View
                 className="bg-primary-600 h-3 rounded-full"
                 style={{
-                  width: `${
-                    (subject.completedTopics / subject.totalTopics) * 100
-                  }%`,
+                  width: `${subjectStats.totalLessons > 0 ? (subjectStats.completedLessons / subjectStats.totalLessons) * 100 : 0}%`,
                 }}
               />
             </View>

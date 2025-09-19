@@ -5,14 +5,19 @@ import {
   TouchableOpacity,
   ScrollView,
   Dimensions,
+  TextInput,
+  ActivityIndicator,
 } from "react-native";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { initDatabase, createUser, seedDatabase } from '../lib/database';
 const { width, height } = Dimensions.get("window");
 
 const OnboardingScreen = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [username, setUsername] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
 
   const onboardingData = [
@@ -44,11 +49,33 @@ const OnboardingScreen = () => {
 
   const handleGetStarted = async () => {
     try {
+      if (!username.trim()) {
+        alert("Please enter your username");
+        return;
+      }
+
+      setIsLoading(true);
+
+      // Initialize database
+      await initDatabase();
+
+      // Create user
+      const userId = await createUser(username.trim());
+
+      // Seed database with subjects, topics, and lessons
+      await seedDatabase(userId);
+
+      // Save to AsyncStorage
       await AsyncStorage.setItem("onboarding_completed", "true");
+      await AsyncStorage.setItem("username", username.trim());
+      await AsyncStorage.setItem("user_id", userId.toString());
+
+      setIsLoading(false);
       router.replace("/(tabs)");
     } catch (error) {
-      console.error("Error saving onboarding status:", error);
-      router.replace("/(tabs)");
+      console.error("Error during onboarding:", error);
+      setIsLoading(false);
+      alert("An error occurred. Please try again.");
     }
   };
 
@@ -102,6 +129,23 @@ const OnboardingScreen = () => {
             {onboardingData[currentIndex].description}
           </Text>
 
+          {/* Username Input - Only show on last screen */}
+          {currentIndex === onboardingData.length - 1 && (
+            <View className="w-full mb-6">
+              <Text className="text-lg font-semibold text-primary-900 mb-2">
+                Enter Your Username
+              </Text>
+              <TextInput
+                value={username}
+                onChangeText={setUsername}
+                placeholder="Enter your username"
+                className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-primary-900"
+                autoCapitalize="words"
+                autoCorrect={false}
+              />
+            </View>
+          )}
+
           {/* Pagination Dots */}
           <View className="flex-row justify-center mb-12">
             {onboardingData.map((_, index) => (
@@ -128,12 +172,17 @@ const OnboardingScreen = () => {
             <TouchableOpacity
               onPress={handleNext}
               className="w-full bg-primary-600 py-4 rounded-xl items-center"
+              disabled={isLoading}
             >
-              <Text className="text-white font-medium text-lg">
-                {currentIndex === onboardingData.length - 1
-                  ? "Get Started"
-                  : "Next"}
-              </Text>
+              {isLoading ? (
+                <ActivityIndicator size="small" color="white" />
+              ) : (
+                <Text className="text-white font-medium text-lg">
+                  {currentIndex === onboardingData.length - 1
+                    ? "Get Started"
+                    : "Next"}
+                </Text>
+              )}
             </TouchableOpacity>
           </View>
         </View>
